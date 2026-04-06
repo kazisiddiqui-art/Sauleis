@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Orphic V2 — PIE → Orphic Derivation Engine</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body, #root { min-height: 100vh; }
+  body { background: #0a0907; }
+  /* WordPress reset — override theme styles inside the widget */
+  #orphic-engine-root * {
+    all: revert;
+    box-sizing: border-box;
+  }
+  #orphic-engine-root {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  /* Scrollbar styling for the dark theme */
+  #orphic-engine-root ::-webkit-scrollbar { width: 6px; }
+  #orphic-engine-root ::-webkit-scrollbar-track { background: rgba(0,0,0,0.3); }
+  #orphic-engine-root ::-webkit-scrollbar-thumb { background: rgba(201,168,76,0.3); border-radius: 3px; }
+</style>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+<div id="orphic-engine-root"></div>
+<script type="text/babel">
+const { useState, useMemo, useCallback } = React;
+
+// ═══════════════════════════════════════════════════════════════
+// ORPHIC V2 — PIE → ORPHIC DERIVATION ENGINE
+// Complete scholarly pipeline: 10 stages, 35+ ordered rules
+// ═══════════════════════════════════════════════════════════════
+
+// ── STAGE 0: LARYNGEAL COLORING & LOSS ─────────────────────────
+// ── STAGE 1: SYLLABIC RESONANT VOCALIZATION ────────────────────
+// ── STAGE 2: SATEMIZATION ──────────────────────────────────────
+// ── STAGE 3: LABIOVELAR MERGER ─────────────────────────────────
+// ── STAGE 4: DEASPIRATION ──────────────────────────────────────
+// ── STAGE 5: VOCALISM (*o → a / _CC) ──────────────────────────
+// ── STAGE 6: CLUSTER DEVELOPMENTS ──────────────────────────────
+// ── STAGE 7: *s VOICING ────────────────────────────────────────
+// ── STAGE 8: SEMIVOWEL HARDENING ───────────────────────────────
+// ── STAGE 9: LATE ADJUSTMENTS ──────────────────────────────────
+
+const SOUND_CHANGES = [
+  // ═══ STAGE 0: LARYNGEALS ═══
+  { stage: 0, id: "h2e", from: /h₂e/g, to: "a", desc: "*h₂e → a" },
+  { stage: 0, id: "h3e", from: /h₃e/g, to: "o", desc: "*h₃e → o" },
+  { stage: 0, id: "h1e", from: /h₁e/g, to: "e", desc: "*h₁e → e" },
+  { stage: 0, id: "eh2", from: /eh₂/g, to: "ā", desc: "*eh₂ → ā" },
+  { stage: 0, id: "eh3", from: /eh₃/g, to: "ō", desc: "*eh₃ → ō" },
+  { stage: 0, id: "eh1", from: /eh₁/g, to: "ē", desc: "*eh₁ → ē" },
+  { stage: 0, id: "oh2", from: /oh₂/g, to: "ā", desc: "*oh₂ → ā" },
+  { stage: 0, id: "oh3", from: /oh₃/g, to: "ō", desc: "*oh₃ → ō" },
+  { stage: 0, id: "ah1", from: /ah₁/g, to: "ā", desc: "*ah₁ → ā" },
+  { stage: 0, id: "ah2", from: /ah₂/g, to: "ā", desc: "*ah₂ → ā" },
+  { stage: 0, id: "ah3", from: /ah₃/g, to: "ā", desc: "*ah₃ → ā" },
+  { stage: 0, id: "ih1", from: /ih₁/g, to: "ī", desc: "*ih₁ → ī" },
+  { stage: 0, id: "ih2", from: /ih₂/g, to: "ī", desc: "*ih₂ → ī" },
+  { stage: 0, id: "ih3", from: /ih₃/g, to: "ī", desc: "*ih₃ → ī" },
+  { stage: 0, id: "uh1", from: /uh₁/g, to: "ū", desc: "*uh₁ → ū" },
+  { stage: 0, id: "uh2", from: /uh₂/g, to: "ū", desc: "*uh₂ → ū" },
+  // Generic H
+  { stage: 0, id: "eH", from: /eH/g, to: "ē", desc: "*eH → ē" },
+  { stage: 0, id: "aH", from: /aH/g, to: "ā", desc: "*aH → ā" },
+  { stage: 0, id: "oH", from: /oH/g, to: "ō", desc: "*oH → ō" },
+  { stage: 0, id: "iH", from: /iH/g, to: "ī", desc: "*iH → ī" },
+  { stage: 0, id: "uH", from: /uH/g, to: "ū", desc: "*uH → ū" },
+  // Interconsonantal h₂ vocalizes to ā
+  { stage: 0, id: "Ch2C", from: /(?<=[^aeiouāēīōū])h₂(?=[^aeiouāēīōū])/g, to: "a", desc: "*h₂ → a / C_C" },
+  // Word-initial laryngeal before consonant
+  { stage: 0, id: "h2_init_C", from: /^h₂(?=[^aeiouāēīōūy])/g, to: "a", desc: "*h₂ → a / #_C [not before y]" },
+  { stage: 0, id: "h3_init_C", from: /^h₃(?=[^aeiouāēīōūy])/g, to: "o", desc: "*h₃ → o / #_C [not before y]" },
+  // Remaining laryngeals lost
+  { stage: 0, id: "h1_drop", from: /h₁/g, to: "", desc: "*h₁ → ∅" },
+  { stage: 0, id: "h2_drop", from: /h₂/g, to: "", desc: "*h₂ → ∅" },
+  { stage: 0, id: "h3_drop", from: /h₃/g, to: "", desc: "*h₃ → ∅" },
+  { stage: 0, id: "H_drop", from: /H/g, to: "", desc: "*H → ∅" },
+
+  // ═══ STAGE 1: SYLLABIC RESONANTS ═══
+  { stage: 1, id: "syl_m", from: /m̥/g, to: "am", desc: "*m̥ → am" },
+  { stage: 1, id: "syl_n", from: /n̥/g, to: "an", desc: "*n̥ → an" },
+  { stage: 1, id: "syl_r", from: /r̥/g, to: "ar", desc: "*r̥ → ar" },
+  { stage: 1, id: "syl_l", from: /l̥/g, to: "al", desc: "*l̥ → al" },
+
+  // ═══ STAGE 2: SATEMIZATION ═══
+  // Depalatalization before nasal (must precede general satem rules)
+  { stage: 2, id: "kj_m_depal", from: /ḱ(?=m)/g, to: "k", desc: "*ḱ → k / _m [depalatalized]" },
+  // Order matters: ǵʰ must match before ǵ
+  { stage: 2, id: "kj_s", from: /ḱ/g, to: "s", desc: "*ḱ → s [satem]" },
+  { stage: 2, id: "gjh_z", from: /ǵʰ/g, to: "z", desc: "*ǵʰ → z [satem]" },
+  { stage: 2, id: "gj_z", from: /ǵ/g, to: "z", desc: "*ǵ → z [satem]" },
+
+  // ═══ STAGE 3: LABIOVELAR MERGER ═══
+  { stage: 3, id: "gwh_b", from: /gʷʰ(?=[īi])/g, to: "b", desc: "*gʷʰ → b / _ī" },
+  { stage: 3, id: "gwh", from: /gʷʰ/g, to: "g", desc: "*gʷʰ → g" },
+  { stage: 3, id: "kw", from: /kʷ/g, to: "k", desc: "*kʷ → k" },
+  { stage: 3, id: "gw_b", from: /gʷ(?=[īi])/g, to: "b", desc: "*gʷ → b / _ī" },
+  { stage: 3, id: "gw", from: /gʷ/g, to: "g", desc: "*gʷ → g" },
+
+  // ═══ STAGE 4: DEASPIRATION ═══
+  // Post-r devoicing: *bʰ → p after r (orpā < *h₃orbʰ-)
+  { stage: 4, id: "rbh_rp", from: /rbʰ/g, to: "rp", desc: "*rbʰ → rp [post-r devoicing]" },
+  { stage: 4, id: "bh", from: /bʰ/g, to: "b", desc: "*bʰ → b" },
+  { stage: 4, id: "dh", from: /dʰ/g, to: "d", desc: "*dʰ → d" },
+  { stage: 4, id: "gh", from: /gʰ/g, to: "g", desc: "*gʰ → g" },
+
+  // ═══ STAGE 5: VOCALISM ═══
+  // *o → a before consonant clusters (except nasal+stop), NOT word-initially
+  // (?<=\S) ensures o is not the first character — preserves orpā < *h₃orbʰ-
+  { stage: 5, id: "o_a_CC", from: /(?<=\S)o(?=[bdgkptsz][bdgkptsz]|[rl][bdgkptszmn]|[bdgkptsz][rl])/g, to: "a", desc: "*o → a / _CC [non-initial]" },
+  // Long-vowel shortening: ā → a before wV (prevents †sāuel; does not affect word-final zāw)
+  { stage: 5, id: "aa_w_short", from: /ā(?=w[aeiouāēīōū])/g, to: "a", desc: "*ā → a / _wV [shortening]" },
+  // Diphthong adjustments: only when semivowel is NOT onset before a long vowel
+  { stage: 5, id: "ey_ei", from: /ey(?=[^āēīōū]|$)/g, to: "ei", desc: "*ey → ei" },
+  { stage: 5, id: "oy_oi", from: /oy(?=[^āēīōū]|$)/g, to: "oi", desc: "*oy → oi" },
+  { stage: 5, id: "ow_ou", from: /ow(?=[^āēīōū]|$)/g, to: "ou", desc: "*ow → ou" },
+  { stage: 5, id: "aw_au", from: /aw(?=[^āēīōū]|$)/g, to: "au", desc: "*aw → au" },
+
+  // ═══ STAGE 6: CLUSTER DEVELOPMENTS ═══
+  { stage: 6, id: "sr_str", from: /sr/g, to: "str", desc: "*sr → str" },
+  { stage: 6, id: "wr_br", from: /wr/g, to: "br", desc: "*wr → br" },
+  { stage: 6, id: "dt_st", from: /dt/g, to: "st", desc: "*dt → st" },
+  { stage: 6, id: "tt_st", from: /tt/g, to: "st", desc: "*tt → st" },
+  { stage: 6, id: "ln_ll", from: /ln/g, to: "ll", desc: "*ln → ll" },
+  { stage: 6, id: "dw_d", from: /dw/g, to: "d", desc: "*dw → d [w-loss after dental]" },
+  { stage: 6, id: "dy_z", from: /dy/g, to: "z", desc: "*dy → z" },
+  { stage: 6, id: "ty_s", from: /ty/g, to: "s", desc: "*ty → s" },
+
+  // ═══ STAGE 7: *s VOICING ═══
+  // Only before short vowels — long vowels from resolved laryngeals block voicing
+  { stage: 7, id: "s_z_VV", from: /(?<=[aeiouāēīōū])s(?=[aeiou])/g, to: "z", desc: "*s → z / V_v (not before V̄)" },
+
+  // ═══ STAGE 8: SEMIVOWEL HARDENING ═══
+  // *w → b after vowel+s/z (not after nasal+s/z, which preserves danzwā)
+  { stage: 8, id: "sw_zb", from: /(?<=[aeiouāēīōū][sz])w/g, to: "b", desc: "*w → b / V[s,z]_" },
+
+  // ═══ STAGE 9: LATE ADJUSTMENTS ═══
+  // Syncope: unstressed e between u and l
+  { stage: 9, id: "uel_ul", from: /ue(?=l)/g, to: "u", desc: "*uel → ul [syncope]" },
+];
+
+const STAGE_NAMES = [
+  "Laryngeals", "Syllabic Resonants", "Satemization", "Labiovelar Merger",
+  "Deaspiration", "Vocalism", "Cluster Changes", "s-Voicing",
+  "Semivowel Hardening", "Late Changes"
+];
+const STAGE_COLORS = [
+  "#7a6a4a", "#6a7a5a", "#c9a84c", "#8b6a3a",
+  "#a07040", "#5a7a8a", "#8b3a3a", "#5a6a8a",
+  "#7a5a7a", "#4a5a4a"
+];
+
+// ── SUFFIXES ───────────────────────────────────────────────────
+const SUFFIXES = {
+  "noun-m": [
+    { form: "-os", label: "masc. thematic (nom.sg.)", ex: "dēsos" },
+    { form: "-ōn", label: "agent n-stem (nom.sg.)", ex: "zelozewōn" },
+    { form: "-tā", label: "agent (nom.sg.)", ex: "pewtā" },
+    { form: "-tron", label: "instrument", ex: "zewtron" },
+    { form: "-is", label: "i-stem (nom.sg.)", ex: "pūris" },
+  ],
+  "noun-f": [
+    { form: "-ā", label: "fem. ā-stem (nom.sg.)", ex: "zelā, serdā" },
+    { form: "-ē", label: "fem. ē-stem", ex: "skálmē" },
+    { form: "-tis", label: "abstract action", ex: "pewtis" },
+  ],
+  "noun-n": [
+    { form: "-on", label: "neut. o-stem (nom.sg.)", ex: "génton" },
+    { form: "-ar", label: "neut. r-stem", ex: "pāwar" },
+  ],
+  "adj": [
+    { form: "-os/-ā/-on", label: "thematic adj.", ex: "zeltós/zeltā/zeltón" },
+    { form: "-tos/-tā/-ton", label: "past participle", ex: "pewtos" },
+  ],
+  "verb": [
+    { form: "-ō", label: "1sg present", ex: "zewō" },
+    { form: "-eti", label: "3sg present", ex: "aydeti" },
+    { form: "-onti", label: "3pl present", ex: "zewonti" },
+    { form: "-e", label: "2sg imperative", ex: "dale, geme" },
+    { form: "-ése", label: "3sg aorist", ex: "genése" },
+    { form: "-onts", label: "pres. participle m.", ex: "zelonts" },
+    { form: "-ontī", label: "pres. participle f.", ex: "zelontī" },
+    { form: "-tei", label: "infinitive", ex: "dáletei" },
+  ],
+};
+
+// ── PIE ROOT DATABASE ─────────────────────────────────────────
+const PIE_ROOTS = [
+  // ═══ SACRED / COSMIC ═══
+  { pie: "dʰeh₁s", m: "god, sacred being", r: "sacred", n: "→ dēsos. Cf. Gk. theós" },
+  { pie: "aiw", m: "age, eternity [< *h₂eyw-]", r: "sacred", n: "→ aiw- (+ōi → aiwōi 'always'). REPLACES semper. Cf. Gk. αἰών" },
+  { pie: "dīw", m: "sky, heaven", r: "sacred", n: "→ dīw- (zero-grade of *dyew-). Cf. Lat. deus, Gk. Zeus" },
+  { pie: "nokʷt", m: "night (stem)", r: "sacred", n: "→ nakt- (+ā → Naktā). Cf. Lat. nox (*o→a before kt)" },
+  { pie: "aydʰ", m: "burn, kindle", r: "sacred", n: "→ ayd-. PIE *h₂eydʰ-. Cf. Gk. aithḗr" },
+  { pie: "ǵʰel", m: "shine, gleam, wine", r: "sacred", n: "→ zel-. ◆ attested zelâ (Hesychius)" },
+  { pie: "ǵʰew", m: "pour (libation)", r: "sacred", n: "→ zew-. Cf. Gk. khéō" },
+  { pie: "ḱerd", m: "heart", r: "sacred", n: "→ serd-. Cf. Lat. cor" },
+  { pie: "ḱlew", m: "hear, fame", r: "sacred", n: "→ slew- / slū- (ū-grade). Cf. Gk. kléos" },
+  { pie: "ǵenh₁", m: "beget, give birth", r: "sacred", n: "→ zen- (compound -zeni). Cf. Gk. génos" },
+  { pie: "h₁es", m: "to be, exist", r: "sacred", n: "→ es-. ◆ cf. attested ēsko" },
+  { pie: "weid", m: "see, know", r: "sacred", n: "→ weid-. Cf. Lat. vidēre" },
+  { pie: "men", m: "think, remember", r: "sacred", n: "→ men-. Cf. Lat. mēns" },
+  { pie: "bʰendʰ", m: "bind", r: "sacred", n: "→ bend-. Cf. Skt. bandh-" },
+  { pie: "leh₁", m: "let go, release", r: "sacred", n: "→ lē-. Cf. Gk. léthē" },
+  { pie: "deh₃", m: "give", r: "sacred", n: "→ dō-. Cf. Lat. dare, Gk. dídōmi" },
+  { pie: "steh₂", m: "stand, set up", r: "sacred", n: "→ stā-. Cf. Lat. stāre" },
+  { pie: "mr̥to", m: "mortal, dead", r: "sacred", n: "→ marto-. Cf. Lat. mortuus" },
+  { pie: "n̥mr̥to", m: "immortal (un-dead)", r: "sacred", n: "→ anmarto-. Cf. Gk. ámbrotos" },
+  { pie: "péh₂wr̥", m: "fire (r/n-stem)", r: "sacred", n: "→ pāwar. Cf. Gk. pûr, Hittite paḫḫur" },
+  { pie: "h₃orbʰ", m: "orphan, darkness", r: "sacred", n: "→ orp- (*rbʰ→rp). Cf. Gk. orphanós" },
+  { pie: "h₁esh₂ār", m: "blood (r-stem)", r: "sacred", n: "→ esār (lengthened). Cf. Gk. éar, Hitt. ēsḫar" },
+  { pie: "swep", m: "sleep", r: "sacred", n: "→ swep-. Cf. Lat. sopor" },
+  { pie: "bʰeh₂", m: "speak, say", r: "sacred", n: "→ bā-. Cf. Gk. phēmí, Lat. fārī" },
+  { pie: "h₂ews", m: "dawn, ear, gold", r: "sacred", n: "→ aus-. Cf. Lat. auris, aurora" },
+  { pie: "seh₂g", m: "seek, track", r: "sacred", n: "→ sāg-. Cf. Lat. sāgus" },
+  { pie: "pleh₁", m: "fill, full", r: "sacred", n: "→ plē-. Cf. Lat. plēnus" },
+  { pie: "h₂yew", m: "sacred law, rite", r: "sacred", n: "→ yew-. Cf. Lat. iūs" },
+  { pie: "mey", m: "change, exchange", r: "sacred", n: "→ mei-/moi- (o-grade). Ecstasy" },
+  { pie: "ǵeh₂w", m: "rejoice", r: "sacred", n: "→ zāw-. Joy, delight" },
+  { pie: "derḱ", m: "see, gaze", r: "sacred", n: "→ ders-. Cf. Gk. dérkomai" },
+  { pie: "gʷem", m: "come, step", r: "sacred", n: "→ gem-. Cf. Gk. baínō, Lat. veniō" },
+  { pie: "h₁ep", m: "take, offer", r: "sacred", n: "→ ep-. Cf. Lat. apiō" },
+  { pie: "wekʷ", m: "speak, voice", r: "sacred", n: "→ wek-. Cf. Lat. vōx" },
+  { pie: "sent", m: "go, path, send", r: "sacred", n: "→ sent-. Cf. Lat. sentīre" },
+  { pie: "ǵneh₃", m: "know, recognize", r: "sacred", n: "→ znō-. Cf. Lat. gnōscō" },
+  { pie: "bʰewdʰ", m: "be aware, understand", r: "sacred", n: "→ bewd-/bud-. Cf. Gk. peúthomai" },
+
+  // ═══ MARTIAL / FORCE ═══
+  { pie: "dʰers", m: "dare, be bold", r: "martial", n: "→ ders-. Cf. OPruss. dyrsos, Gk. thrásys" },
+  { pie: "steygʰ", m: "stride, walk", r: "martial", n: "→ steig-. Cf. Gk. steíkhō" },
+  { pie: "bʰer", m: "carry, bear", r: "martial", n: "→ ber-. Cf. Lat. ferō, Gk. phérō" },
+  { pie: "der", m: "tear, flay", r: "martial", n: "→ der-. Cf. Gk. dérō" },
+  { pie: "sperǵ", m: "scatter, sow", r: "martial", n: "→ sperz-. Cf. Gk. speírō" },
+  { pie: "kelh₂", m: "strike, hew", r: "martial", n: "→ kel-. Cf. Lat. percellō" },
+  { pie: "trem", m: "tremble", r: "martial", n: "→ trem-. Cf. Lat. tremō" },
+  { pie: "h₁rudʰ", m: "red, blood-red", r: "martial", n: "→ rud- (zero-grade). Cf. Lat. ruber, Lith. rùdas" },
+  { pie: "h₂eḱ", m: "sharp, stone", r: "martial", n: "→ as- (ḱ→s). Cf. Lat. acuō" },
+  { pie: "kleh₂w", m: "close, shut, key", r: "martial", n: "→ klāw-. Cf. Lat. clāvis" },
+  { pie: "pewH", m: "purify, cleanse", r: "martial", n: "→ pew-. Cf. Lat. pūrus" },
+  { pie: "gʷʰen", m: "strike, slay (→ meat)", r: "martial", n: "→ gen-. ◆ attested génton" },
+  { pie: "damh₂", m: "tame, subdue", r: "martial", n: "→ dam- (a-grade). Cf. Lat. domāre, Gk. damáō" },
+  { pie: "del", m: "take, seize", r: "martial", n: "→ del-. Cf. Gk. dolón" },
+  { pie: "werh₁", m: "speak truly, be true", r: "martial", n: "→ wēr-. Cf. Lat. vērus" },
+  { pie: "leh₃w", m: "wash, bathe", r: "martial", n: "→ lōw-. Cf. Lat. lavō" },
+  { pie: "teh₂ḱ", m: "be silent", r: "martial", n: "→ tās-. (eh₂→ā, ḱ→s)" },
+  { pie: "wer", m: "open, cover", r: "martial", n: "→ wer-. Cf. Lat. aperīre" },
+  { pie: "mewH", m: "move, push", r: "martial", n: "→ mew-/mū-. Cf. Lat. moveō" },
+
+  // ═══ NATURE / COSMOS ═══
+  { pie: "sawel", m: "sun", r: "nature", n: "→ Sáulis (i-stem nom. saul- + -is). Cf. Lith. sáulė, Lat. sōl" },
+  { pie: "h₂stér", m: "star", r: "nature", n: "→ aster-. Cf. Gk. astḗr, Lat. stēlla" },
+  { pie: "h₂ep", m: "water, river", r: "nature", n: "→ ap-. ◆ Cf. OPruss. ape, Thr. Apa" },
+  { pie: "bʰerǵ", m: "high, mountain", r: "nature", n: "→ berz-. Cf. Germ. Berg, Lith. béržas" },
+  { pie: "dóm", m: "house, home", r: "nature", n: "→ dom-. Cf. Lat. domus" },
+  { pie: "seno", m: "old, ancient", r: "nature", n: "→ seno-. Cf. Lat. senex, Lith. sẽnas" },
+  { pie: "ḱers", m: "dark, black", r: "nature", n: "→ sers-. Cf. Lith. kéršas 'spotted'" },
+  { pie: "gʷʰerm", m: "warm, hot", r: "nature", n: "→ germ-. ◆ Thr. Germe-, Cf. Lat. formus" },
+  { pie: "dʰeh₂l", m: "bloom, nurture, protect", r: "nature", n: "→ dāl-/dal-. ◆ attested dale" },
+  { pie: "h₁eḱwo", m: "horse", r: "nature", n: "→ eswo-/ezbo-. ◆ Thr. -esp-/-esb-" },
+  { pie: "deru", m: "tree, oak, firm", r: "nature", n: "→ deru-. Cf. Gk. drŷs" },
+  { pie: "ḱanh₂", m: "sing, song", r: "nature", n: "→ san- (ḱ→s). Cf. Lat. canō" },
+  { pie: "oyno", m: "one, alone", r: "nature", n: "→ oino- (+s → oinos). Cf. Lat. ūnus" },
+  { pie: "gʷen", m: "woman", r: "nature", n: "→ gen-. Cf. Gk. gynḗ" },
+  { pie: "puHri", m: "child, boy", r: "nature", n: "→ pūri-. ◆ attested -poris" },
+  { pie: "wiḱ", m: "all, every, settlement", r: "nature", n: "→ wis- (ḱ→s). Cf. Lat. vīcus" },
+  { pie: "pro", m: "forward, first", r: "nature", n: "→ prā- (in prāmós). Cf. Lat. prō" },
+  { pie: "ḱel", m: "hide, cover", r: "nature", n: "→ sel-. Cf. Lat. cēlō" },
+  { pie: "wih₁n", m: "twist, wind (vine)", r: "nature", n: "→ wīn- (zero-grade). Cf. Lat. vīnum" },
+  { pie: "bʰrug", m: "fruit, enjoy", r: "nature", n: "→ brug-. Cf. Lat. frūctus" },
+  { pie: "smey", m: "smile, laugh", r: "nature", n: "→ smei-. Cf. Lat. mīrus" },
+  { pie: "h₂elgʰ", m: "pain, sorrow", r: "nature", n: "→ alg-. Cf. Gk. álgos" },
+  { pie: "bʰlēw", m: "blue, pale", r: "nature", n: "→ blēw-. Cf. Lat. flāvus" },
+  { pie: "bʰleh₃", m: "bloom, flower", r: "nature", n: "→ blō-. Cf. Lat. flōs" },
+  { pie: "dʰwor", m: "door, gate", r: "nature", n: "→ dor- (o-grade). Cf. Gk. thýra, Lat. forēs" },
+  { pie: "h₂ōwyóm", m: "egg", r: "nature", n: "→ ōiōn (irregular; wy→i, om→ōn by analogy). Cf. Gk. ōión, Lat. ōvum" },
+  { pie: "peth₂", m: "fly, wing, fall", r: "nature", n: "→ petā-. Cf. Gk. pétomai" },
+  { pie: "bʰiH", m: "fear, awe", r: "nature", n: "→ bī- (zero-grade → bīmā). Cf. Lith. bijóti" },
+  { pie: "sweh₂d", m: "sweet", r: "nature", n: "→ swād-. Cf. Lat. suāvis" },
+  { pie: "dn̥ǵʰweh₂", m: "tongue", r: "nature", n: "→ danzwā. (n̥→an, ǵʰ→z)" },
+  { pie: "ḱun", m: "dog", r: "nature", n: "→ sun-/swon-. Cf. Gk. kýōn" },
+  { pie: "h₂eḱmo", m: "stone", r: "nature", n: "→ akmo- [depalatalized]. Cf. Lith. akmuõ" },
+  { pie: "sekʷ", m: "follow, track", r: "nature", n: "→ sek-. Cf. Lat. sequor" },
+  { pie: "ḱley", m: "lean, bend", r: "nature", n: "→ slei-. Cf. Lat. clīnō" },
+  { pie: "plew", m: "flow, float", r: "nature", n: "→ plew-. Cf. Lat. pluō" },
+  { pie: "kriH", m: "sift, play (instrument)", r: "nature", n: "→ krī- (zero-grade). Cf. Lat. cernō" },
+  { pie: "mer", m: "die", r: "nature", n: "→ mer-. Cf. Lat. morī" },
+  { pie: "bʰleh₁", m: "blow, breathe", r: "nature", n: "→ blē-. Cf. Lat. flāre" },
+  { pie: "ḱr̥s", m: "head, top", r: "nature", n: "→ sars- (ḱ→s, r̥→ar). Cf. Gk. kárā" },
+  { pie: "h₃ōs", m: "mouth", r: "nature", n: "→ ōs. Cf. Lat. ōs" },
+  { pie: "meh₁l", m: "limb, joint", r: "nature", n: "→ mēl-. Cf. Gk. mélos" },
+  { pie: "gʷih₃w", m: "live, life", r: "nature", n: "→ bīw-. (gʷ→b/_ī, ih₃→ī)" },
+  { pie: "dʰub", m: "deep, hollow", r: "nature", n: "→ dub- (zero-grade). Cf. Lith. dubùs, Eng. deep" },
+  { pie: "h₂er", m: "fit, join (harmony)", r: "nature", n: "→ ar-. Cf. Gk. harmonía" },
+  { pie: "ḱeh₂l", m: "beautiful, whole", r: "nature", n: "→ sāl-. Cf. Gk. kalós" },
+  { pie: "h₂weh₁", m: "blow (wind)", r: "nature", n: "→ awē-. Cf. Gk. áēmi" },
+  { pie: "gʷerh₃", m: "heavy, solemn", r: "nature", n: "→ ger-. Cf. Lat. gravis" },
+  { pie: "wōkʷ", m: "voice", r: "nature", n: "→ wōk-. Cf. Lat. vōx" },
+  { pie: "deyḱ", m: "show, teach", r: "nature", n: "→ deis-. Cf. Lat. dīcō, Gk. deíknymi" },
+  { pie: "h₂eti", m: "again, beyond", r: "nature", n: "→ ati-. Prefix: re-, again" },
+  { pie: "ram", m: "calm, quiet", r: "nature", n: "→ ram-. Cf. Lith. ramùs" },
+  { pie: "ǵʰer", m: "warm, glow (sibilant)", r: "sacred", n: "→ zer- (+ā → zerā 'inner glow'). Sacred-register warmth" },
+  { pie: "srew", m: "flow, stream", r: "nature", n: "→ strew- (*sr→str, Stage 6). +ā → strewā 'stream'" },
+];
+
+// ── NORMALIZE PIE INPUT ────────────────────────────────────────
+// Strip accent marks from PIE notation. Accents indicate stress
+// in the proto-language but are not phonological segments.
+function normalize(pie) {
+  return pie
+    .replace(/á/g, 'a').replace(/à/g, 'a')
+    .replace(/é/g, 'e').replace(/è/g, 'e')
+    .replace(/í/g, 'i').replace(/ì/g, 'i')
+    .replace(/ó/g, 'o').replace(/ò/g, 'o')
+    .replace(/ú/g, 'u').replace(/ù/g, 'u')
+    .replace(/ṓ/g, 'ō').replace(/ḗ/g, 'ē')
+    .replace(/ṑ/g, 'ō');
+}
+
+// ── APPLY PIPELINE ────────────────────────────────────────────
+function applyPipeline(pieRoot) {
+  let form = normalize(pieRoot);
+  const steps = [];
+  for (const rule of SOUND_CHANGES) {
+    const before = form;
+    form = form.replace(rule.from, rule.to);
+    if (form !== before) {
+      steps.push({ stage: rule.stage, desc: rule.desc, before, after: form });
+    }
+  }
+  return { result: form, steps };
+}
+
+// ── SUFFIX APPLICATION ────────────────────────────────────────
+function applySuffix(stem, suffix) {
+  const s = suffix.replace(/^-/, "");
+  let st = stem.replace(/-$/, "");
+  // Handle vowel+vowel: if stem ends in vowel and suffix starts with vowel, elide
+  if (/[aeiouāēīōū]$/.test(st) && /^[aeiouāēīōū]/.test(s)) {
+    // Drop stem-final vowel before suffix vowel for cleaner forms
+    st = st.replace(/[aeiouāēīōū]$/, "");
+  }
+  return st + s;
+}
+
+// ── COMPOUND BUILDER ──────────────────────────────────────────
+function buildCompound(first, second) {
+  let f = first.replace(/-$/, "");
+  // Strip thematic endings
+  f = f.replace(/(os|on|ā|ē|is)$/, "");
+  if (f.length > 1 && /[os]$/.test(f)) f = f.replace(/[os]$/, "");
+  const s = second.replace(/^-/, "");
+  return f + "o" + s;
+}
+
+// ── PHONOTACTIC VALIDATION ────────────────────────────────────
+function checkPhonotactics(word) {
+  const w = word.toLowerCase();
+  const issues = [];
+  // Forbidden: initial geminates
+  if (/^(.)\1/.test(w)) issues.push("Initial geminate forbidden");
+  // Forbidden: initial nasal+stop
+  if (/^[mn][bdgkpt]/.test(w)) issues.push("Initial nasal+stop (substrate marker)");
+  // Forbidden: initial aspirate clusters
+  if (/^[tdkpbg]h/.test(w)) issues.push("No aspirated stops in Orphic");
+  // Forbidden: triple consonants (except s+stop+liquid)
+  if (/[^aeiouāēīōū]{4,}/i.test(w)) issues.push("Excessive consonant cluster");
+  // Forbidden: three adjacent vowels
+  if (/[aeiouāēīōū]{3}/i.test(w)) issues.push("Triple vowel hiatus");
+  // Check permitted codas (word-final): s, n, r, l, m, or vowel
+  if (w.length > 0 && !/[snrlmaeiouāēīōū]$/i.test(w)) issues.push("Forbidden word-final consonant");
+  return issues;
+}
+
+// ── AESTHETIC SCORING ─────────────────────────────────────────
+function aestheticScore(word) {
+  if (!word) return { total: 0, sibilant: 0, cluster: 0, vowel: 0, liquid: 0, nasal: 0, shape: 0 };
+  const w = word.toLowerCase();
+
+  // Sibilant richness (z/s = Thracian sacred signature)
+  const sibilant = ((w.match(/z/g) || []).length * 4) + ((w.match(/s/g) || []).length * 2);
+
+  // Consonant cluster force
+  const cluster = ((w.match(/[bdgkpt][rl]/g) || []).length * 5)
+    + ((w.match(/[sz][bdgkpt]/g) || []).length * 6)
+    + ((w.match(/st[r]?|sk|sp/g) || []).length * 3);
+
+  // Open vowel gravity (ā, ō, a, o = grounded resonance)
+  const vowel = ((w.match(/[āō]/g) || []).length * 3)
+    + ((w.match(/[ao]/g) || []).length * 2)
+    + ((w.match(/[ēīū]/g) || []).length * 1);
+
+  // Liquid flow (r, l = musical)
+  const liquid = (w.match(/[rl]/g) || []).length * 2;
+
+  // Nasal depth (n, m before consonant)
+  const nasal = (w.match(/[nm][bdgkptsz]/g) || []).length * 3;
+
+  // Shape bonus
+  let shape = 0;
+  if (w.length >= 4 && w.length <= 8) shape += 4;
+  else if (w.length >= 3 && w.length <= 10) shape += 2;
+  if (w.length > 14) shape -= 4;
+  // Ends in open vowel = invocatory
+  if (/[aeiouāēīōū]$/.test(w)) shape += 3;
+  // Diphthong richness
+  shape += (w.match(/[aeo][iuw]/g) || []).length * 2;
+  // Penalize stop clusters
+  shape -= (w.match(/[bdgkpt]{3,}/g) || []).length * 6;
+
+  const total = Math.max(0, sibilant + cluster + vowel + liquid + nasal + shape);
+  return { total, sibilant, cluster, vowel, liquid, nasal, shape };
+}
+
+// ── REGISTER HELPERS ──────────────────────────────────────────
+const RC = { sacred: "#c9a84c", martial: "#a05040", nature: "#4a8a5a" };
+const RI = { sacred: "◉", martial: "⚔", nature: "❧" };
+
+// ── MAIN COMPONENT ────────────────────────────────────────────
+function OrphicV2() {
+  const [root, setRoot] = useState(null);
+  const [customPIE, setCustomPIE] = useState("");
+  const [customM, setCustomM] = useState("");
+  const [suffType, setSuffType] = useState("noun-f");
+  const [suff, setSuff] = useState(null);
+  const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [c1, setC1] = useState(null);
+  const [c2, setC2] = useState(null);
+  const [tab, setTab] = useState("derive");
+
+  const roots = useMemo(() => PIE_ROOTS.filter(r => {
+    if (filter !== "all" && r.r !== filter) return false;
+    if (search && !r.pie.includes(search) && !r.m.toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  }), [filter, search]);
+
+  const deriv = useMemo(() => {
+    const src = root || (customPIE ? { pie: customPIE, m: customM || "custom", r: "sacred", n: "" } : null);
+    if (!src) return null;
+    const { result, steps } = applyPipeline(src.pie);
+    const suffixed = suff ? applySuffix(result, suff.form) : null;
+    const final = suffixed || result;
+    const score = aestheticScore(final);
+    const phon = checkPhonotactics(final);
+    return { src, stem: result, steps, suffixed, final, score, phon };
+  }, [root, customPIE, customM, suff]);
+
+  const comp = useMemo(() => {
+    if (!c1 || !c2) return null;
+    const d1 = applyPipeline(c1.pie);
+    const d2 = applyPipeline(c2.pie);
+    const w = buildCompound(d1.result, d2.result);
+    return { c1, c2, s1: d1.result, s2: d2.result, word: w, score: aestheticScore(w), phon: checkPhonotactics(w) };
+  }, [c1, c2]);
+
+  const Bar = useCallback(({ v, max = 20, color = "#c9a84c" }) => (
+    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      <div style={{ width: 60, height: 4, background: "rgba(255,255,255,0.06)", borderRadius: 2, overflow: "hidden" }}>
+        <div style={{ width: `${Math.min(100, (v / max) * 100)}%`, height: "100%", background: color, borderRadius: 2 }} />
+      </div>
+      <span style={{ fontSize: 10, color: "#6a6050", minWidth: 14, textAlign: "right" }}>{v}</span>
+    </div>
+  ), []);
+
+  const scoreGrade = (t) => t >= 20 ? "★★★" : t >= 12 ? "★★" : t >= 6 ? "★" : "○";
+  const scoreLabel = (t) => t >= 20 ? "Hymnic — supreme resonance" : t >= 12 ? "Strong — ritual-grade" : t >= 6 ? "Viable — narrative register" : "Weak — consider compounding";
+
+  const sty = {
+    bg: "#0a0907",
+    gold: "#c9a84c",
+    dim: "#5a5240",
+    text: "#c8bfa0",
+    muted: "#8a7d65",
+    panel: "rgba(201,168,76,0.04)",
+    border: "rgba(201,168,76,0.15)",
+    font: "'Palatino Linotype','Book Antiqua',Palatino,Georgia,'Times New Roman',serif",
+  };
+
+  const RootList = ({ onSelect, selected, height = 320 }) => (
+    <div style={{ maxHeight: height, overflowY: "auto", border: `1px solid ${sty.border}`, background: "rgba(0,0,0,0.3)" }}>
+      {roots.map((r, i) => (
+        <div key={i} onClick={() => onSelect(r)} style={{
+          padding: "7px 10px", cursor: "pointer", fontSize: 12,
+          background: selected === r ? "rgba(201,168,76,0.12)" : "transparent",
+          borderBottom: "1px solid rgba(201,168,76,0.04)", transition: "background 0.1s",
+        }}>
+          <span style={{ color: RC[r.r], fontSize: 9, marginRight: 5 }}>{RI[r.r]}</span>
+          <span style={{ color: "#e8d48b", fontStyle: "italic" }}>*{r.pie}-</span>
+          <span style={{ color: sty.dim, marginLeft: 7, fontSize: 11 }}>{r.m}</span>
+        </div>
+      ))}
+    </div>
+  );
+
+  return (
+    <div style={{ minHeight: "100vh", background: sty.bg, color: sty.text, fontFamily: sty.font, position: "relative" }}>
+      <div style={{ position: "fixed", top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${sty.gold}, transparent)`, zIndex: 10 }} />
+      <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, transparent, ${sty.gold}44, transparent)`, zIndex: 10 }} />
+
+      <div style={{ maxWidth: 1000, margin: "0 auto", padding: "20px 16px", position: "relative", zIndex: 1 }}>
+        {/* Header */}
+        <header style={{ textAlign: "center", marginBottom: 24, paddingBottom: 16, borderBottom: `1px solid ${sty.border}` }}>
+          <div style={{ fontSize: 10, letterSpacing: 10, textTransform: "uppercase", color: sty.gold, marginBottom: 6 }}>Orphic V2</div>
+          <h1 style={{ fontSize: 22, fontWeight: 400, margin: 0, color: sty.gold, letterSpacing: 2 }}>
+            PIE → Orphic Derivation Engine
+          </h1>
+          <p style={{ fontSize: 11, color: sty.dim, marginTop: 6, fontStyle: "italic" }}>
+            10 stages · {SOUND_CHANGES.length} rules · {PIE_ROOTS.length} roots · Scholarly pipeline after Duridanov, Georgiev, Mayer & Brixhe
+          </p>
+        </header>
+
+        {/* Tabs */}
+        <div style={{ display: "flex", gap: 0, marginBottom: 20, borderBottom: `1px solid ${sty.border}` }}>
+          {[{ id: "derive", l: "◈ Derive" }, { id: "compound", l: "◇ Compound" }, { id: "batch", l: "▤ Batch" }].map(t => (
+            <button key={t.id} onClick={() => setTab(t.id)} style={{
+              background: "transparent", border: "none",
+              borderBottom: tab === t.id ? `2px solid ${sty.gold}` : "2px solid transparent",
+              color: tab === t.id ? sty.gold : sty.muted,
+              padding: "8px 20px", cursor: "pointer", fontSize: 12, fontFamily: sty.font, letterSpacing: 1, transition: "all 0.2s",
+            }}>{t.l}</button>
+          ))}
+        </div>
+
+        {/* ═══ DERIVE TAB ═══ */}
+        {tab === "derive" && (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+            <div>
+              <div style={{ fontSize: 10, color: sty.gold, letterSpacing: 3, textTransform: "uppercase", marginBottom: 6 }}>PIE Root</div>
+              <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+                <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search…"
+                  style={{ flex: 1, background: "rgba(0,0,0,0.4)", border: `1px solid ${sty.border}`, color: sty.text, padding: "6px 8px", fontSize: 12, fontFamily: sty.font, outline: "none" }} />
+                <select value={filter} onChange={e => setFilter(e.target.value)}
+                  style={{ background: "rgba(0,0,0,0.4)", border: `1px solid ${sty.border}`, color: sty.muted, padding: "6px", fontSize: 11, fontFamily: sty.font, outline: "none", cursor: "pointer" }}>
+                  <option value="all">All</option><option value="sacred">◉ Sacred</option><option value="martial">⚔ Martial</option><option value="nature">❧ Nature</option>
+                </select>
+              </div>
+              <RootList onSelect={r => { setRoot(r); setCustomPIE(""); }} selected={root} />
+              <div style={{ marginTop: 12, padding: 10, border: `1px solid ${sty.border}`, background: sty.panel }}>
+                <div style={{ fontSize: 10, color: sty.dim, letterSpacing: 2, textTransform: "uppercase", marginBottom: 4 }}>Custom PIE</div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <input value={customPIE} onChange={e => { setCustomPIE(e.target.value); setRoot(null); }} placeholder="e.g. bʰer, ǵʰew"
+                    style={{ flex: 1, background: "rgba(0,0,0,0.4)", border: `1px solid ${sty.border}`, color: "#e8d48b", padding: "6px 8px", fontSize: 13, fontFamily: sty.font, fontStyle: "italic", outline: "none" }} />
+                  <input value={customM} onChange={e => setCustomM(e.target.value)} placeholder="meaning"
+                    style={{ width: 80, background: "rgba(0,0,0,0.4)", border: `1px solid ${sty.border}`, color: sty.dim, padding: "6px 8px", fontSize: 11, fontFamily: sty.font, outline: "none" }} />
+                </div>
+                <div style={{ fontSize: 9, color: sty.dim, marginTop: 4 }}>ḱ ǵ ǵʰ kʷ gʷ gʷʰ bʰ dʰ gʰ h₁ h₂ h₃ H m̥ n̥ r̥ l̥ ā ē ī ō ū</div>
+              </div>
+              <div style={{ marginTop: 12 }}>
+                <div style={{ fontSize: 10, color: sty.gold, letterSpacing: 3, textTransform: "uppercase", marginBottom: 6 }}>Suffix</div>
+                <div style={{ display: "flex", gap: 3, marginBottom: 6, flexWrap: "wrap" }}>
+                  {Object.keys(SUFFIXES).map(k => (
+                    <button key={k} onClick={() => { setSuffType(k); setSuff(null); }} style={{
+                      background: suffType === k ? "rgba(201,168,76,0.12)" : "rgba(0,0,0,0.3)",
+                      border: `1px solid ${suffType === k ? sty.gold + "66" : sty.border}`,
+                      color: suffType === k ? sty.gold : sty.dim,
+                      padding: "3px 8px", cursor: "pointer", fontSize: 10, fontFamily: sty.font,
+                    }}>{k}</button>
+                  ))}
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  {SUFFIXES[suffType]?.map((s, i) => (
+                    <div key={i} onClick={() => setSuff(s)} style={{
+                      padding: "5px 8px", cursor: "pointer", fontSize: 11,
+                      background: suff === s ? "rgba(201,168,76,0.1)" : "transparent",
+                      border: `1px solid ${suff === s ? sty.gold + "44" : sty.border}`,
+                      display: "flex", justifyContent: "space-between", transition: "all 0.15s",
+                    }}>
+                      <span style={{ color: "#e8d48b" }}>{s.form}</span>
+                      <span style={{ color: sty.dim, fontSize: 10 }}>{s.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Right: Results */}
+            <div>
+              {deriv ? (
+                <>
+                  {/* Result display */}
+                  <div style={{ padding: 20, textAlign: "center", background: "linear-gradient(135deg, rgba(201,168,76,0.06), rgba(0,0,0,0.5))", border: `1px solid ${sty.gold}44`, marginBottom: 16 }}>
+                    <div style={{ fontSize: 10, color: sty.dim, letterSpacing: 3, textTransform: "uppercase", marginBottom: 4 }}>Reconstructed Orphic</div>
+                    <div style={{ fontSize: 34, fontWeight: 400, letterSpacing: 3, color: sty.gold, marginBottom: 4 }}>
+                      {deriv.final}
+                    </div>
+                    <div style={{ fontSize: 13, color: sty.muted, fontStyle: "italic" }}>"{deriv.src.m}"</div>
+                    <div style={{ marginTop: 8, fontSize: 11, color: sty.dim }}>
+                      *{deriv.src.pie}- → <span style={{ color: sty.gold }}>{deriv.stem}-</span>
+                      {suff && <> + <span style={{ color: sty.gold }}>{suff.form}</span></>}
+                    </div>
+                    {/* Phonotactic warnings */}
+                    {deriv.phon.length > 0 && (
+                      <div style={{ marginTop: 8 }}>
+                        {deriv.phon.map((p, i) => (
+                          <div key={i} style={{ fontSize: 10, color: "#a05040", fontStyle: "italic" }}>⚠ {p}</div>
+                        ))}
+                      </div>
+                    )}
+                    {deriv.phon.length === 0 && <div style={{ marginTop: 6, fontSize: 10, color: "#4a8a5a" }}>✓ Phonotactically valid</div>}
+                    <div style={{ marginTop: 8, fontSize: 12, color: sty.muted }}>
+                      {scoreGrade(deriv.score.total)} <span style={{ fontSize: 10, color: sty.dim }}>{scoreLabel(deriv.score.total)}</span>
+                    </div>
+                  </div>
+
+                  {/* Pipeline steps */}
+                  <div style={{ fontSize: 10, color: sty.gold, letterSpacing: 3, textTransform: "uppercase", marginBottom: 6 }}>Pipeline ({deriv.steps.length} rules fired)</div>
+                  {deriv.steps.length === 0 ? (
+                    <div style={{ padding: 10, color: sty.dim, fontSize: 11, fontStyle: "italic" }}>No changes — root passes through unchanged</div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 1, marginBottom: 12 }}>
+                      {deriv.steps.map((s, i) => (
+                        <div key={i} style={{
+                          display: "grid", gridTemplateColumns: "auto 1fr auto 1fr",
+                          padding: "4px 8px", fontSize: 11, alignItems: "center",
+                          background: i % 2 === 0 ? "rgba(0,0,0,0.2)" : "transparent",
+                          borderLeft: `2px solid ${STAGE_COLORS[s.stage] || sty.gold}`,
+                        }}>
+                          <span style={{ color: STAGE_COLORS[s.stage], fontSize: 9, marginRight: 8, minWidth: 14 }}>{s.stage}</span>
+                          <span style={{ color: sty.muted, fontStyle: "italic" }}>{s.before}</span>
+                          <span style={{ color: sty.gold, margin: "0 6px", fontSize: 9 }}>→</span>
+                          <span style={{ color: "#e8d48b", fontStyle: "italic" }}>{s.after}</span>
+                        </div>
+                      ))}
+                      <div style={{ padding: "3px 8px", fontSize: 9, color: sty.dim }}>{deriv.steps.map(s => s.desc).join(" · ")}</div>
+                    </div>
+                  )}
+
+                  {/* Aesthetic breakdown */}
+                  <div style={{ padding: 12, border: `1px solid ${sty.border}`, background: "rgba(0,0,0,0.2)" }}>
+                    <div style={{ fontSize: 10, color: sty.gold, letterSpacing: 3, textTransform: "uppercase", marginBottom: 8 }}>Resonance Analysis</div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, fontSize: 11 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <span style={{ color: sty.muted }}>Sibilant (z/s)</span><Bar v={deriv.score.sibilant} color="#c9a84c" />
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <span style={{ color: sty.muted }}>Cluster force</span><Bar v={deriv.score.cluster} color="#a05040" />
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <span style={{ color: sty.muted }}>Open vowels</span><Bar v={deriv.score.vowel} color="#4a8a5a" />
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <span style={{ color: sty.muted }}>Liquid flow</span><Bar v={deriv.score.liquid} color="#5a7a9a" />
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <span style={{ color: sty.muted }}>Nasal depth</span><Bar v={deriv.score.nasal} color="#7a5a7a" />
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <span style={{ color: sty.muted }}>Shape</span><Bar v={deriv.score.shape} color={sty.dim} />
+                      </div>
+                    </div>
+                    <div style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: sty.gold, textAlign: "center" }}>
+                      Total: {deriv.score.total}
+                    </div>
+                  </div>
+                  {/* Notes */}
+                  {deriv.src.n && (
+                    <div style={{ marginTop: 10, padding: 8, fontSize: 10, color: sty.dim, fontStyle: "italic", borderLeft: `2px solid ${sty.border}` }}>
+                      {deriv.src.n}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div style={{ padding: 40, textAlign: "center", color: "#2a2820", border: `1px dashed ${sty.border}`, fontSize: 13, fontStyle: "italic" }}>
+                  Select a PIE root to derive
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ═══ COMPOUND TAB ═══ */}
+        {tab === "compound" && (
+          <div>
+            <p style={{ fontSize: 12, color: sty.muted, marginBottom: 14, lineHeight: 1.6 }}>
+              Build dithematic compounds: <span style={{ color: sty.gold }}>Determinant</span> + -o- + <span style={{ color: sty.gold }}>Head</span>
+            </p>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 12, alignItems: "start" }}>
+              <div>
+                <div style={{ fontSize: 10, color: sty.gold, letterSpacing: 3, textTransform: "uppercase", marginBottom: 6 }}>First Element</div>
+                <RootList onSelect={setC1} selected={c1} height={300} />
+              </div>
+              <div style={{ paddingTop: 140, textAlign: "center" }}>
+                <div style={{ fontSize: 24, color: sty.gold + "44" }}>+</div>
+                <div style={{ fontSize: 9, color: sty.dim }}>-o-</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 10, color: sty.gold, letterSpacing: 3, textTransform: "uppercase", marginBottom: 6 }}>Second Element</div>
+                <RootList onSelect={setC2} selected={c2} height={300} />
+              </div>
+            </div>
+            {comp && (
+              <div style={{ marginTop: 20, padding: 20, textAlign: "center", background: "linear-gradient(135deg, rgba(201,168,76,0.06), rgba(0,0,0,0.5))", border: `1px solid ${sty.gold}44` }}>
+                <div style={{ fontSize: 10, color: sty.dim, letterSpacing: 3, marginBottom: 4 }}>COMPOUND</div>
+                <div style={{ fontSize: 36, color: sty.gold, letterSpacing: 3 }}>{comp.word}</div>
+                <div style={{ fontSize: 12, color: sty.muted, fontStyle: "italic", marginTop: 4 }}>
+                  "{comp.c1.m}" + "{comp.c2.m}"
+                </div>
+                <div style={{ fontSize: 11, color: sty.dim, marginTop: 6 }}>
+                  *{comp.c1.pie}- → <span style={{ color: sty.gold }}>{comp.s1}</span> + -o- + *{comp.c2.pie}- → <span style={{ color: sty.gold }}>{comp.s2}</span>
+                </div>
+                <div style={{ marginTop: 8, fontSize: 12, color: sty.muted }}>
+                  {scoreGrade(comp.score.total)} Resonance: {comp.score.total}
+                </div>
+                {comp.phon.length > 0 && comp.phon.map((p, i) => (
+                  <div key={i} style={{ fontSize: 10, color: "#a05040", marginTop: 2 }}>⚠ {p}</div>
+                ))}
+                <div style={{ marginTop: 10, fontSize: 11, color: sty.dim }}>
+                  Vocative: <span style={{ color: sty.gold }}>{comp.word}e!</span> · Dative: <span style={{ color: sty.gold }}>{comp.word}ōi</span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ═══ BATCH TAB ═══ */}
+        {tab === "batch" && (
+          <div>
+            <p style={{ fontSize: 12, color: sty.muted, marginBottom: 12, lineHeight: 1.6 }}>
+              All {PIE_ROOTS.length} roots through the pipeline, ranked by Orphic resonance.
+            </p>
+            <div style={{ display: "flex", gap: 4, marginBottom: 12 }}>
+              {["all", "sacred", "martial", "nature"].map(r => (
+                <button key={r} onClick={() => setFilter(r)} style={{
+                  background: filter === r ? "rgba(201,168,76,0.12)" : "rgba(0,0,0,0.3)",
+                  border: `1px solid ${filter === r ? sty.gold + "66" : sty.border}`,
+                  color: filter === r ? sty.gold : sty.dim,
+                  padding: "4px 12px", cursor: "pointer", fontSize: 11, fontFamily: sty.font,
+                }}>{r === "all" ? "All" : `${RI[r]} ${r[0].toUpperCase() + r.slice(1)}`}</button>
+              ))}
+            </div>
+            <div style={{ border: `1px solid ${sty.border}` }}>
+              <div style={{ display: "grid", gridTemplateColumns: "130px 110px 1fr 70px 60px", padding: "6px 10px", fontSize: 9, color: sty.muted, letterSpacing: 2, textTransform: "uppercase", borderBottom: `1px solid ${sty.gold}33`, background: "rgba(201,168,76,0.03)" }}>
+                <span>PIE</span><span>Orphic</span><span>Meaning</span><span>Register</span><span>Score</span>
+              </div>
+              <div style={{ maxHeight: 500, overflowY: "auto" }}>
+                {roots.map(r => {
+                  const d = applyPipeline(r.pie);
+                  return { ...r, thrac: d.result, sc: aestheticScore(d.result).total };
+                }).sort((a, b) => b.sc - a.sc).map((r, i) => (
+                  <div key={i} style={{
+                    display: "grid", gridTemplateColumns: "130px 110px 1fr 70px 60px",
+                    padding: "5px 10px", fontSize: 11, borderBottom: `1px solid rgba(201,168,76,0.03)`,
+                    background: i % 2 === 0 ? "rgba(0,0,0,0.15)" : "transparent",
+                  }}>
+                    <span style={{ color: sty.muted, fontStyle: "italic" }}>*{r.pie}-</span>
+                    <span style={{ color: r.sc >= 15 ? sty.gold : r.sc >= 8 ? "#d4c5a0" : sty.muted, fontWeight: r.sc >= 15 ? 600 : 400 }}>{r.thrac}-</span>
+                    <span style={{ color: sty.dim, fontSize: 10 }}>{r.m}</span>
+                    <span style={{ color: RC[r.r], fontSize: 10 }}>{RI[r.r]} {r.r}</span>
+                    <span style={{ color: r.sc >= 15 ? sty.gold : sty.dim, fontSize: 10 }}>{scoreGrade(r.sc)} {r.sc}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <footer style={{ marginTop: 32, paddingTop: 12, borderTop: `1px solid ${sty.border}`, textAlign: "center", fontSize: 10, color: "#2a2820", fontStyle: "italic" }}>
+          <div>Sā bazdā esti pāwar dīwās — zelās zebrā yewā.</div>
+          <div style={{ marginTop: 3 }}>Orphic V2 · {SOUND_CHANGES.length} rules · {PIE_ROOTS.length} roots · Pipeline after Duridanov, Georgiev, Mayer & Brixhe</div>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById('orphic-engine-root'));
+root.render(React.createElement(OrphicV2));
+</script>
+</body>
+</html>
